@@ -86,6 +86,7 @@ static DWORD WINAPI run(LPVOID) {
     MT_LOG("Time Keys ready: Page Up %02.0f:00, Page Down %02.0f:00", kDay, kNight);
     bool upWas = false, downWas = false;
     for (;;) {
+        if (api->stopping()) return 0;   // the game is closing: this thread ends with it
         Sleep(30);
         bool f = focused(), mods = (GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_MENU) | GetAsyncKeyState(VK_SHIFT)) & 0x8000;
         bool up = f && !mods && (GetAsyncKeyState(VK_PRIOR) & 0x8000), down = f && !mods && (GetAsyncKeyState(VK_NEXT) & 0x8000);

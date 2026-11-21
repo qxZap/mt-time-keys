@@ -4,6 +4,7 @@
 #include <windows.h>
 #include <cstdio>
 #include <cstdlib>
+#include <cwctype>
 #include <set>
 #include <string>
 #include <vector>
@@ -200,4 +201,27 @@ inline int iniInt(const wchar_t* file, const wchar_t* section, const wchar_t* ke
 // [General] Disabled=1 in a plugin's own file: it starts nothing, so the game runs as if it
 // were not installed. Asked before PluginInit starts the plugin's thread.
 inline bool iniDisabled(const wchar_t* file) { return iniInt(file, L"General", L"Disabled", 0) != 0; }
+
+// Is this vehicle a boat? By its class name against the Boats plugin's own list (boats.ini [Boats] Vehicles,
+// "|"-separated, read once), so every plugin agrees with it. Tuning plugins keep their hands off boats (the user,
+// 2026-11-13: no wheel size, ECU or suspension tuning on a boat; licence plates may stay).
+// shortcut: by name only, not the vehicle row's "Boat" tag the Boats plugin also reads; name a new boat to match the list.
+inline bool isBoatVehicle(uintptr_t v) {
+    static const std::vector<std::string> words = [] {
+        std::wstring w = iniGet(L"boats.ini", L"Boats", L"Vehicles");
+        if (w.empty()) w = L"tugboat|ferry|boat_|ship_|containership";
+        std::vector<std::string> out;
+        std::string cur;
+        for (wchar_t c : w + L"|") {
+            if (c == L'|') { if (!cur.empty()) out.push_back(cur); cur.clear(); }
+            else cur += (char)towlower(c);
+        }
+        return out;
+    }();
+    if (!v) return false;
+    std::string n = objName(classOf(v));
+    for (auto& c : n) c = (char)tolower((unsigned char)c);
+    for (auto& w : words) if (n.find(w) != std::string::npos) return true;
+    return false;
+}
 }  // namespace mt
