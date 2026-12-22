@@ -21,42 +21,43 @@ static uintptr_t cPC, cTodCfg, cSky, fGet, fClientSet, libCDO;
 static int oCfg = -1, oSpeed = -1, oSkyDay = -1;
 static double kDay, kNight;
 static volatile LONG want = -1;
-static struct { int idx = -1; uintptr_t o = 0; } pc;
+struct Cached { int idx = -1; uintptr_t o = 0; bool ok() const { return o && api->object(idx) == o; } };
+static Cached pc, cfg, sky;   // found on the plugin thread; the game thread only revalidates
 
 static void beep(int hz) {
     CloseHandle(CreateThread(nullptr, 0, [](LPVOID p) -> DWORD { Beep((DWORD)(intptr_t)p, 120); return 0; }, (LPVOID)(intptr_t)hz, 0, nullptr));
 }
 
-static uintptr_t playerController() {
-    if (pc.o && api->object(pc.idx) == pc.o) return pc.o;
-    pc.o = 0;
-    for (int i = 0, n = api->num_objects(); i < n; i++) {
+// One walk over every object (~40 ms): off the game thread, and only for what is not cached or has gone.
+static void refresh() {
+    bool needPC = !pc.ok(), needCfg = !cfg.ok() && cTodCfg, needSky = !sky.ok() && cSky;
+    if (!needPC && !needCfg && !needSky) return;
+    if (needPC) pc = {};
+    if (needCfg) cfg = {};
+    if (needSky) sky = {};
+    for (int i = 0, n = api->num_objects(); i < n && ((needPC && !pc.o) || (needCfg && !cfg.o) || (needSky && !sky.o)); i++) {
         uintptr_t o = api->object(i);
-        if (o && !isCDO(o) && api->is_a(classOf(o), cPC)) { pc.idx = i; pc.o = o; break; }
+        if (!o || isCDO(o)) continue;
+        uintptr_t c = classOf(o);
+        if (needPC && !pc.o && api->is_a(c, cPC)) pc = {i, o};
+        else if (needCfg && !cfg.o && api->is_a(c, cTodCfg)) cfg = {i, o};
+        else if (needSky && !sky.o && api->is_a(c, cSky)) sky = {i, o};
     }
-    return pc.o;
 }
 static double timeNow(uintptr_t ctx) {
     struct { uintptr_t ctx; float ret; } g = {ctx, -1};
     api->process_event(libCDO, fGet, &g);
     return g.ret;
 }
-template <class T> static T fieldOfFirst(uintptr_t cls, int at, T def) {
-    if (!cls || at < 0) return def;
-    for (int i = 0, n = api->num_objects(); i < n; i++) {
-        uintptr_t o = api->object(i);
-        if (o && !isCDO(o) && api->is_a(classOf(o), cls)) return get<T>(o + at);
-    }
-    return def;
-}
+template <class T> static T fieldOf(const Cached& c, int at, T def) { return c.ok() && at >= 0 ? get<T>(c.o + at) : def; }
 
 static void step(void*) {
     LONG h = InterlockedExchange(&want, -1);
     if (h < 0) return;
-    uintptr_t c = playerController();
+    uintptr_t c = pc.ok() ? pc.o : 0;
     if (!c) { MT_LOG("no player controller yet"); return; }
-    float speed = fieldOfFirst<float>(cTodCfg, oCfg >= 0 && oSpeed >= 0 ? oCfg + oSpeed : -1, -1);
-    int day = fieldOfFirst<int>(cSky, oSkyDay, 0);
+    float speed = fieldOf<float>(cfg, oCfg >= 0 && oSpeed >= 0 ? oCfg + oSpeed : -1, -1);
+    int day = fieldOf<int>(sky, oSkyDay, 0);
     if (speed < 0) { MT_LOG("the clock speed was not found: nothing set (it would change how fast time runs)"); beep(250); return; }
     double before = timeNow(c);
     struct { float tod, speed; int day; } p = {(float)h, speed, day};
@@ -95,6 +96,7 @@ static DWORD WINAPI run(LPVOID) {
         if (down && !downWas) h = (LONG)kNight;
         upWas = up; downWas = down;
         if (h < 0 || !api->game_thread_ready()) continue;
+        refresh();
         InterlockedExchange(&want, h);
         api->run_on_game_thread(step, nullptr);
     }
