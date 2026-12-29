@@ -13,6 +13,7 @@
 // player and the host set the real one.
 
 #include "../include/mt_plugin.hpp"
+#include "../include/typing.hpp"   // keys rest while the player types in the chat
 
 using namespace mt;
 
@@ -90,7 +91,7 @@ static DWORD WINAPI run(LPVOID) {
         if (api->stopping()) return 0;   // the game is closing: this thread ends with it
         Sleep(30);
         bool f = focused(), mods = (GetAsyncKeyState(VK_CONTROL) | GetAsyncKeyState(VK_MENU) | GetAsyncKeyState(VK_SHIFT)) & 0x8000;
-        bool up = f && !mods && (GetAsyncKeyState(VK_PRIOR) & 0x8000), down = f && !mods && (GetAsyncKeyState(VK_NEXT) & 0x8000);
+        bool up = f && !mods && typing::down(VK_PRIOR), down = f && !mods && typing::down(VK_NEXT);
         LONG h = -1;
         if (up && !upWas) h = (LONG)kDay;
         if (down && !downWas) h = (LONG)kNight;

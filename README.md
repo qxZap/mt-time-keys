@@ -7,7 +7,7 @@ Set the time of day in Motor Town with one key.
 | Page Up | 12:00, noon |
 | Page Down | 00:00, midnight |
 
-A beep confirms it. The hours are settings: `plugins	ime_keys.ini`, `[TimeKeys] DayHour=12`, `NightHour=0`;
+The keys rest while you type in the chat. A beep confirms it. The hours are settings: `plugins	ime_keys.ini`, `[TimeKeys] DayHour=12`, `NightHour=0`;
 `[General] Disabled=1` turns the plugin off.
 
 Uses the game's own time-of-day command, so it works in single player and for the host. On someone else's server the
